@@ -1,0 +1,88 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+csv_df = pd.read_csv("customers.csv")
+json_df = pd.read_json("transactions_summary.json")
+df = pd.merge(csv_df, json_df, on="Customer_ID")
+
+print("Merged shape:", df.shape)
+df.head()
+
+for col in ["City", "Membership_Tier", "Gender", "Preferred_Category"]:
+    df[col] = df[col].str.strip().str.title()
+
+df = df.drop_duplicates().reset_index(drop=True)
+print("Missing values before cleaning:\n", df.isnull().sum())
+
+num_cols = ["Age", "Annual_Income", "Spending_Score", "Total_Orders", "Total_Spent"]
+cat_cols = ["City", "Membership_Tier", "Preferred_Category"]
+
+for col in num_cols:
+    df[col] = df[col].fillna(df[col].median())
+for col in cat_cols:
+    df[col] = df[col].fillna(df[col].mode()[0])
+
+print("\nMissing values after cleaning:", df.isnull().sum().sum())
+
+df_before_outliers = df.copy()
+
+for col in num_cols:
+    Q1 = df[col].quantile(0.25)
+    Q3 = df[col].quantile(0.75)
+    IQR = Q3 - Q1
+    df[col] = df[col].clip(Q1 - 1.5 * IQR, Q3 + 1.5 * IQR)
+
+df["Age"] = df["Age"].clip(18, 90)
+df["Spending_Score"] = df["Spending_Score"].clip(1, 100)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+sns.boxplot(data=pd.DataFrame({"Before": df_before_outliers["Annual_Income"], "After": df["Annual_Income"]}), ax=axes[0])
+axes[0].set_title("Annual Income (Outliers Handled)")
+
+sns.boxplot(data=pd.DataFrame({"Before": df_before_outliers["Total_Spent"], "After": df["Total_Spent"]}), ax=axes[1])
+axes[1].set_title("Total Spent (Outliers Handled)")
+plt.tight_layout()
+plt.show()
+
+df["Avg_Order_Value"] = (df["Total_Spent"] / df["Total_Orders"]).round(2)
+
+filtered_df = df[(df["Annual_Income"] > 70000) & (df["Total_Orders"] >= 15)]
+sorted_df = df.sort_values(by="Total_Spent", ascending=False)
+grouped_df = df.groupby("Membership_Tier")[["Annual_Income", "Total_Spent"]].mean().round(2)
+
+print("Filtered rows (Income > 70k & Orders >= 15):", len(filtered_df))
+print("\nTop 5 spenders:\n", sorted_df[["Customer_ID", "Name", "Total_Spent", "Avg_Order_Value"]].head())
+print("\nAverage Income & Spent by Tier:\n", grouped_df)
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+grouped_df["Total_Spent"].reindex(["Bronze", "Silver", "Gold", "Platinum"]).plot(kind="bar", ax=axes[0], color="teal")
+axes[0].set_title("Avg Total Spent by Membership Tier")
+axes[0].set_ylabel("Total Spent ($)")
+axes[0].tick_params(axis="x", rotation=0)
+
+sns.scatterplot(data=df, x="Annual_Income", y="Total_Spent", hue="Membership_Tier", ax=axes[1])
+axes[1].set_title("Annual Income vs Total Spent")
+plt.tight_layout()
+plt.show()
+
+minmax_df = pd.DataFrame(MinMaxScaler().fit_transform(df[num_cols]), columns=num_cols)
+std_df = pd.DataFrame(StandardScaler().fit_transform(df[num_cols]), columns=num_cols)
+
+print("MinMaxScaler summary:\n", minmax_df.describe().loc[["min", "mean", "max"]].round(2))
+print("\nStandardScaler summary:\n", std_df.describe().loc[["mean", "std", "min", "max"]].round(2))
+
+fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+for ax, data, title in [
+    (axes[0], df, "Before Scaling"),
+    (axes[1], minmax_df, "MinMaxScaler [0, 1]"),
+    (axes[2], std_df, "StandardScaler (Mean=0, Std=1)"),
+]:
+    for col in ["Age", "Annual_Income", "Total_Spent"]:
+        sns.kdeplot(data[col], ax=ax, label=col)
+    ax.set_title(title)
+    ax.set_xlabel("Value")
+    ax.legend()
+plt.tight_layout()
+plt.show()
