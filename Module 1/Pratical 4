@@ -1,0 +1,227 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+
+print("=" * 60)
+print("PRINCIPAL COMPONENT ANALYSIS (PCA)")
+print("=" * 60)
+
+print("\nSTEP 1: LOADING DATASET")
+
+df = pd.read_csv("Wine dataset.csv")
+
+print("\nFirst 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+print("\nColumn Names:")
+print(df.columns.tolist())
+
+print("\nDataset Information:")
+df.info()
+
+print("\nStatistical Description:")
+print(df.describe())
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+print("\nDuplicate Rows:")
+print(df.duplicated().sum())
+
+df = df.drop_duplicates()
+df = df.dropna()
+
+print("\nShape After Cleaning:")
+print(df.shape)
+
+print("\nSTEP 2: SEPARATING FEATURES AND TARGET")
+
+X = df.drop("class", axis=1)
+y = df["class"]
+
+print("\nInput Features:")
+print(X.head())
+
+print("\nTarget Values:")
+print(y.head())
+
+print("\nSTEP 3: STANDARDIZATION")
+
+print("\nBefore Standardization:")
+print(X.head())
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+scaled_df = pd.DataFrame(
+    X_scaled,
+    columns=X.columns
+)
+
+print("\nAfter Standardization:")
+print(scaled_df.head())
+
+print("\nMean After Standardization:")
+print(scaled_df.mean().round(2))
+
+print("\nStandard Deviation:")
+print(scaled_df.std().round(2))
+
+print("\nSTEP 4: APPLYING PCA")
+
+pca = PCA()
+X_pca = pca.fit_transform(X_scaled)
+
+explained_variance = pca.explained_variance_ratio_
+cumulative_variance = np.cumsum(explained_variance)
+
+variance_df = pd.DataFrame({
+    "Principal Component": [
+        f"PC{i+1}" for i in range(len(explained_variance))
+    ],
+    "Explained Variance": explained_variance,
+    "Variance Percentage": explained_variance * 100,
+    "Cumulative Variance": cumulative_variance * 100
+})
+
+print("\nExplained Variance:")
+print(variance_df.round(4))
+
+print("\nSTEP 5: SELECTING COMPONENTS")
+
+print("\nCumulative Explained Variance:")
+
+for i, value in enumerate(cumulative_variance):
+    print(f"Components {i+1}: {value*100:.2f}%")
+
+n_components = np.argmax(cumulative_variance >= 0.95) + 1
+
+print("\nComponents Required for 95% Variance:")
+print(n_components)
+
+pca_final = PCA(n_components=n_components)
+X_reduced = pca_final.fit_transform(X_scaled)
+
+print("\nOriginal Dimensions:", X_scaled.shape[1])
+print("Reduced Dimensions:", X_reduced.shape[1])
+
+reduced_df = pd.DataFrame(
+    X_reduced,
+    columns=[f"PC{i+1}" for i in range(n_components)]
+)
+
+reduced_df["Class"] = y.values
+
+print("\nReduced Dataset:")
+print(reduced_df.head())
+
+print("\nSTEP 6: VISUALIZATIONS")
+
+plt.figure(figsize=(9, 5))
+
+plt.bar(
+    range(1, 14),
+    explained_variance * 100,
+    color="#e78bb5"
+)
+
+plt.xlabel("Principal Components")
+plt.ylabel("Explained Variance (%)")
+plt.title("Explained Variance by Each Component")
+plt.xticks(range(1, 14))
+plt.grid(axis="y", alpha=0.3)
+plt.show()
+
+plt.figure(figsize=(9, 5))
+
+plt.plot(
+    range(1, 14),
+    cumulative_variance * 100,
+    marker="o",
+    color="#a66bbe"
+)
+
+plt.axhline(
+    y=95,
+    color="#e78bb5",
+    linestyle="--",
+    label="95% Variance"
+)
+
+plt.xlabel("Number of Components")
+plt.ylabel("Cumulative Explained Variance (%)")
+plt.title("Cumulative Explained Variance")
+plt.xticks(range(1, 14))
+plt.legend()
+plt.grid(alpha=0.3)
+plt.show()
+
+print("\nSTEP 7: 2D PCA VISUALIZATION")
+
+pca_2d = PCA(n_components=2)
+X_2d = pca_2d.fit_transform(X_scaled)
+
+plt.figure(figsize=(9, 6))
+
+scatter = plt.scatter(
+    X_2d[:, 0],
+    X_2d[:, 1],
+    c=y,
+    cmap="plasma",
+    alpha=0.7,
+    edgecolors="black"
+)
+
+plt.xlabel("Principal Component 1")
+plt.ylabel("Principal Component 2")
+plt.title("2D PCA Visualization of Wine Dataset")
+
+plt.colorbar(scatter, label="Wine Class")
+plt.grid(alpha=0.3)
+plt.show()
+
+print("\nSTEP 8: 3D PCA VISUALIZATION")
+
+pca_3d = PCA(n_components=3)
+X_3d = pca_3d.fit_transform(X_scaled)
+
+fig = plt.figure(figsize=(10, 7))
+ax = fig.add_subplot(111, projection="3d")
+
+scatter = ax.scatter(
+    X_3d[:, 0],
+    X_3d[:, 1],
+    X_3d[:, 2],
+    c=y,
+    cmap="plasma",
+    alpha=0.7
+)
+
+ax.set_xlabel("PC1")
+ax.set_ylabel("PC2")
+ax.set_zlabel("PC3")
+
+ax.set_title("3D PCA Visualization of Wine Dataset")
+
+fig.colorbar(scatter, ax=ax, label="Wine Class")
+plt.show()
+
+print("\nSTEP 9: SAVING REDUCED DATASET")
+
+reduced_df.to_csv(
+    "PCA_Reduced_Dataset.csv",
+    index=False
+)
+
+print("Reduced dataset saved successfully!")
+
+print("\n" + "=" * 60)
+print("PCA PRACTICAL COMPLETED SUCCESSFULLY!")
+print("=" * 60)
